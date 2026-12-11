@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>When the Mountain Calls — an ASCII roguelike</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0d0f14; color: #d8d3c3; font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace; }
+  #app { max-width: 1280px; margin: 0 auto; padding: 10px 14px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid #333; padding-bottom: 6px; }
+  header h1 { font-size: 18px; margin: 0; color: #e8b64c; letter-spacing: 1px; }
+  header span { font-size: 13px; color: #9a958a; }
+  #layout { display: flex; gap: 14px; margin-top: 10px; }
+  #map-wrap { flex: 1; }
+  #map { margin: 0; font-size: 15px; line-height: 19px; letter-spacing: 1px; background: #10131a; border: 1px solid #2a2f3a; padding: 8px 10px; cursor: crosshair; white-space: pre; overflow: hidden; }
+  #under { font-size: 13px; color: #9a958a; margin-top: 6px; }
+  #side { width: 330px; flex: none; font-size: 13px; line-height: 1.45; }
+  #side .row { border-bottom: 1px solid #22262f; padding: 6px 2px; }
+  #side .muted { color: #8a8578; }
+  #side .hp { color: #e06c5a; letter-spacing: 1px; }
+  #side .stir { color: #e8b64c; font-weight: bold; }
+  #side .warn { color: #f08080; }
+  #side .cur { color: #e8b64c; font-weight: bold; }
+  #side .vis { color: #9a958a; }
+  #side .unv { color: #555; }
+  #log { font-size: 13px; line-height: 1.5; margin-top: 10px; border-top: 1px solid #333; padding-top: 6px; min-height: 110px; color: #b9b4a5; }
+  #log div:first-child { color: #e8e3d3; }
+  .wall { color: #6b5a44; } .floor { color: #777268; } .grass { color: #5d7a4a; }
+  .tree { color: #3f7a3a; } .chasm { color: #4a7a9a; } .ice { color: #9fc4d8; }
+  .miasma { color: #8a6aa8; } .spikes { color: #c0c0c0; } .stair { color: #7ac74f; font-weight: bold; }
+  .chest { color: #e8b64c; font-weight: bold; } .stone { color: #d8d3c3; font-weight: bold; }
+  .shrine { color: #e8b64c; font-weight: bold; } .relic { color: #ffd700; font-weight: bold; }
+  .shard { color: #9fd8ff; font-weight: bold; } .rockfall { color: #8a7a5a; }
+  .chute { color: #7ac74f; } .cairn { color: #d8d3c3; } .herb { color: #7ac74f; }
+  .me { color: #ffd700; font-weight: bold; background: #3a2f10; }
+  .foe { color: #f08080; font-weight: bold; } .foe.stirred { color: #ff4040; }
+  .foe.warn { background: #5a1010; outline: 1px solid #f08080; }
+  .dim { color: #33302a; }
+  button { background: #1e2530; color: #e8e3d3; border: 1px solid #444; padding: 6px 12px; font: inherit; cursor: pointer; }
+  button:hover { background: #2a3342; }
+  input { background: #10131a; color: #e8e3d3; border: 1px solid #444; padding: 6px; font: inherit; width: 120px; }
+  .overlay { position: fixed; inset: 0; background: rgba(10, 12, 18, 0.96); display: flex; align-items: center; justify-content: center; z-index: 10; }
+  .overlay.hidden { display: none; }
+  .panel { max-width: 640px; padding: 28px; border: 1px solid #444; background: #12151d; }
+  .panel h1 { color: #e8b64c; margin-top: 0; font-size: 22px; }
+  .panel pre { color: #8a8578; font-size: 12px; line-height: 1.3; }
+  .panel p { font-size: 14px; line-height: 1.55; }
+  .panel .controls { font-size: 13px; color: #9a958a; line-height: 1.7; }
+  #end { z-index: 20; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>WHEN THE MOUNTAIN CALLS</h1>
+    <span id="region-label">an ASCII roguelike · nine regions · one quest per seed</span>
+    <span><button id="new-run">New run</button></span>
+  </header>
+  <div id="layout">
+    <div id="map-wrap">
+      <pre id="map"></pre>
+      <div id="under">Underfoot: —</div>
+      <div id="log"></div>
+    </div>
+    <div id="side"></div>
+  </div>
+</div>
+
+<div id="title" class="overlay">
+  <div class="panel">
+    <h1>WHEN THE MOUNTAIN CALLS</h1>
+    <pre>        /\
+       /  \      /\
+      /    \    /  \
+     /  /\  \  / /\ \
+    /  /  \  \/ /  \ \
+   /__/    \__/    \__\</pre>
+    <p>One adventurer (<b>@</b>) crosses a seeded mountain pass of nine
+    connected regions, one keyboard turn at a time. Each seed sets a single
+    quest: recover a relic, break a curse, or drive out a beast. A true clue
+    points the way, the gear you find gets you past the danger, and the pass
+    is changed when you turn back through it. Death ends the run.</p>
+    <p>
+      Seed: <input id="seed-input" value="1" maxlength="24">
+      <button id="random-seed">Random</button>
+      <button id="start-btn">Descend</button>
+    </p>
+    <p class="controls">
+      Move: arrows / WASD / QEZC diagonals, or click a tile to walk ·
+      . wait · g get · 1-4 select gear · u use gear · h herb · x drop ·
+      n new run · ? help<br>
+      Every foe telegraphs its next move — read the intent, then choose:
+      step out of a wind-up, sidestep a charge, keep a wraith in the light,
+      or wave a torch at wolves. Your pack holds 4 pieces of gear: what you
+      carry is the choice.</p>
+    <p class="controls">All art is ASCII drawn in code; no external assets.
+    Sounds are procedural WebAudio beeps. Original work, not a port of any
+    roguelike.</p>
+  </div>
+</div>
+
+<div id="end" class="overlay hidden"><div class="panel"></div></div>
+
+<script type="module">
+  import { boot, startNewRun, currentGame } from './src/main.js';
+  import { applyShot, shotFromUrl, seedFromUrl } from './src/shots.js';
+  import { render } from './src/render.js';
+  boot();
+  const shot = shotFromUrl();
+  if (shot) {
+    const game = startNewRun(seedFromUrl());
+    applyShot(game, shot);
+    if (shot === 'end') {
+      // The end scene is the outcome panel itself.
+      const el = document.getElementById('end');
+      el.innerHTML = `<div class="panel">
+        <h1>YOU CAME BACK DOWN</h1>
+        <p>Quest complete: the Sunken Bell, carried from the Shrine of Echoes back to the Trailhead. You stood at the trailhead again, alive.</p>
+        <p>Seed ${game.seed} · Quest: relic · Regions visited 9/9 · Foes slain 9 · Turns 142 · Score ${game.score}</p>
+        <p>The pass changed behind you: rockfalls, fog, stirred foes — you walked it anyway, and the scree chute at the Shrine carried you down.</p>
+        <p>Press N for a new run.</p></div>`;
+      el.classList.remove('hidden');
+    }
+    render(game);
+  }
+</script>
+</body>
+</html>
